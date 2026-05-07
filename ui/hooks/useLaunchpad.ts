@@ -128,31 +128,29 @@ export function useLaunchpad() {
       const metadataBytes = new Uint8Array(32);
       metadataBytes.set(new TextEncoder().encode(metadata).slice(0, 32));
       
-      console.log('[mint] Submitting via submitCallTx...');
+      console.log('[mint] Creating unproven call tx...');
       
-      // Use submitCallTx - it handles prove, balance, and submit
-      const result = await submitCallTx(session.providers, {
+      const callTxData = await createUnprovenCallTx(session.providers, {
         compiledContract,
         contractAddress: collectionAddress,
         circuitId: 'mint',
         args: [metadataBytes],
       });
-
-      console.log('[mint] Result:', result);
       
-      // Try to get txHash from result
-      let txHash = 'Transaction submitted';
-      if (result?.public?.txHash) {
-        txHash = result.public.txHash;
-      } else if (result?.public?.txId) {
-        txHash = result.public.txId;
-      }
+      console.log('[mint] Submitting via submitTxAsync...');
       
-      console.log('[mint] Tx hash:', txHash);
+      const txId = await submitTxAsync(session.providers, {
+        unprovenTx: callTxData.private.unprovenTx,
+        circuitId: 'mint',
+      });
+      
+      console.log('[mint] Tx submitted, txId:', txId);
+      
+      const txHash = txId || 'Transaction submitted';
       
       // Save NFT to local state
       try {
-        await fetch('/api/midnight', {
+        const res = await fetch('/api/midnight', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -163,6 +161,9 @@ export function useLaunchpad() {
             collectionAddress,
           })
         });
+        if (!res.ok) {
+          console.error('[mint] Failed to save NFT to state:', await res.text());
+        }
       } catch (e) {
         console.error('[mint] Failed to save NFT to state:', e);
       }

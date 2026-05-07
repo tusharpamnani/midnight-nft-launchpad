@@ -3,3 +3,5 @@ deployment.json
 /midnight-level-db
 
 /tmp
+/dist
+/.yarn

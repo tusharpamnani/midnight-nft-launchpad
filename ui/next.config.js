@@ -15,6 +15,7 @@ const nextConfig = {
     '@midnight-ntwrk/midnight-js-network-id',
     '@midnight-ntwrk/midnight-js-node-zk-config-provider',
     '@midnight-ntwrk/midnight-js-utils',
+    '@midnight-ntwrk/compact-js',
     '@midnight-ntwrk/wallet-sdk-address-format',
     '@midnight-ntwrk/wallet-sdk-dust-wallet',
     '@midnight-ntwrk/wallet-sdk-facade',

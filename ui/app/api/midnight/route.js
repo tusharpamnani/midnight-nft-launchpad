@@ -42,7 +42,14 @@ export async function GET(request) {
       case 'owned-nfts': {
         if (fs.existsSync(STATE_FILE)) {
           const state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8'));
-          return new Response(JSON.stringify(Object.values(state.ownedTokens || {})));
+          const tokens = Object.values(state.ownedTokens || {}).map((t) => ({
+            id: t.tokenId,
+            metadata: t.metadata,
+            metadataHash: t.metadataHash,
+            txId: t.txId,
+            collectionAddress: t.collectionAddress,
+          }));
+          return new Response(JSON.stringify(tokens));
         }
         return new Response(JSON.stringify([]));
       }
@@ -129,6 +136,7 @@ export async function POST(request) {
           name: name || 'Unnamed',
           description: description || '',
           maxSupply: maxSupply || 0,
+          currentSupply: 0,
           contractAddress: address,
           creatorAddress: '',
           createdAt: new Date().toISOString()
@@ -151,6 +159,12 @@ export async function POST(request) {
           txId,
           collectionAddress
         };
+        if (state.collections) {
+          const col = state.collections.find(c => (c.address || c.contractAddress) === collectionAddress);
+          if (col) {
+            col.currentSupply = (col.currentSupply || 0) + 1;
+          }
+        }
         fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
         return new Response(JSON.stringify({ success: true }));
       }

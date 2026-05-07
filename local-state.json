@@ -13,6 +13,13 @@
       "metadata": "{\"name\":\"Night Token\",\"description\":\"Midnight Introducing NIGHT token, a blog\",\"image\":\"/image.png\",\"mintedAt\":\"2026-04-03T11:49:20.179Z\"}",
       "txId": "00fa0212a01639a39d28f51e2a508ab7430069b915040ccd185d3fb5ec5cdc5cd9",
       "collectionAddress": "bcee0d3b4b4c98ff01c7373799789888be08cf2857ddee2973e0c36b92a03c11"
+    },
+    "1778154465691": {
+      "tokenId": "1778154465691",
+      "metadataHash": "08da666de86d2565a5c5c97981ec1a738f8b9f911bf63e3a684fb530ed1ed54b",
+      "metadata": "{\"name\":\"Midnight Artifact\",\"description\":\"Minted via UI with ZK-privacy\",\"image\":\"/nft-sample.png\",\"mintedAt\":\"2026-05-07T11:47:30.551Z\"}",
+      "txId": "Transaction submitted",
+      "collectionAddress": "f7e50b034db8bc03353321c79f071ee88284fb09a8854725ab3ef86babd9e2e8"
     }
   },
   "collections": [
@@ -35,31 +42,14 @@
       "createdAt": "2026-04-02T22:04:56.796Z"
     },
     {
-      "id": "b26d4b99-7a28-40d0-92f5-19ec773dcf0b",
-      "name": "Unnamed",
-      "description": "",
-      "maxSupply": 0,
-      "contractAddress": "04f47d1fdcbd04068a166a4101ef6aecc8f3c3c2d3f4ccd9048b371815f3f4ba",
+      "id": "17c8a540-1bcd-41d9-a9fb-d689887cd53f",
+      "name": "My NFT Collection 2",
+      "description": "this is a test",
+      "maxSupply": 100,
+      "contractAddress": "f7e50b034db8bc03353321c79f071ee88284fb09a8854725ab3ef86babd9e2e8",
       "creatorAddress": "",
-      "createdAt": "2026-05-01T21:47:06.888Z"
-    },
-    {
-      "id": "77d4ff2c-59a4-4812-b30a-34fa99a534d8",
-      "name": "Unnamed",
-      "description": "",
-      "maxSupply": 0,
-      "contractAddress": "96afbbccccd637269318500fd209e05439a97eb0a00a2b3c6031d3b9f30e6461",
-      "creatorAddress": "",
-      "createdAt": "2026-05-01T21:59:37.124Z"
-    },
-    {
-      "id": "a58cf2ff-1615-44f7-9ac7-183df3130f47",
-      "name": "Unnamed",
-      "description": "",
-      "maxSupply": 0,
-      "contractAddress": "79edc48ac3a3015d0506e7966d42793a8fef79ca7180a7cfd660b1c6f117fa23",
-      "creatorAddress": "",
-      "createdAt": "2026-05-01T22:04:25.321Z"
+      "createdAt": "2026-05-07T11:26:25.015Z",
+      "currentSupply": 1
     }
   ]
 }

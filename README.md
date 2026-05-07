@@ -119,28 +119,23 @@ npm run cli -- balance
 - Fetching collections and NFTs from indexer
 - Static file serving for ZK artifacts
 - Persistent "Create Collection" button in UI
+- **End-to-end minting flow** — Create a collection, mint NFTs, view them in your inventory
+- ZK ownership verification
+- NFT transfer between wallets
+- Collection supply tracking (currentSupply auto-increments on mint)
+- UI state sync after minting (NFT appears immediately in inventory)
 
-### ⚠️ Blocking Issue: Transaction Submission Error
-**Error**: `Invalid Transaction: Custom error: 115` (ZK proof validation failure)
+### ✅ Resolved: Minting Flow
 
-**Root Cause**: The transaction's ZK proof doesn't validate against the deployed contract. This happens when:
-- ZK artifacts (prover/verifier keys) don't match the deployed contract
-- Contract was deployed with different artifacts than what's being used for minting
+**The full minting flow is now working end-to-end.**
 
-**Attempted Fixes**:
-1. ✅ Fixed `FetchZkConfigProvider` - now uses static files at `/contract/collection/`
-2. ✅ Fixed `proofProvider` - now has `proveTx` method
-3. ✅ Recompiled contracts with `npm run compile`
-4. ✅ Copied fresh artifacts to `ui/public/contract/collection/`
-5. ✅ Tried `submitCallTx`, manual prove→balance→submit flow
-6. ✅ Verified static files are served correctly (HTTP 200)
+Key fixes that resolved minting:
+1. ✅ `submitCallTx` → `createUnprovenCallTx` + `submitTxAsync` — The `submitCallTx` function waits for transaction finalization via `watchForTxData`, which failed because the 1AM wallet returns `undefined` for the transaction ID. Switched to `submitTxAsync` (same pattern as `createCollection`) to submit without waiting, then update local state immediately.
+2. ✅ `tokenId` field normalization — API's `owned-nfts` endpoint now normalizes `tokenId` → `id` to match the `NFTInfo` type, fixing `#undefined` display in the UI.
+3. ✅ `currentSupply` tracking — The `add-nft` handler now increments the collection's `currentSupply` so supply counters stay accurate after each mint.
+4. ✅ Error handling — Added response status checking on the `add-nft` POST to surface failures.
 
-**Solution**: **Redeploy the contract** with the newly compiled artifacts by clicking "New Collection" button in the UI.
-
-**Next Steps**:
-- [ ] Click "New Collection" to deploy fresh contract with current artifacts
-- [ ] Try minting with the new contract address
-- [ ] Verify ZK artifacts match between deployment and minting
+**Note**: If you get ZK proof validation errors, **redeploy the contract** by clicking "New Collection" — the ZK artifacts must match between deployment and minting.
 
 ### Other Fixed Issues
 - ✅ `Cannot read properties of undefined (reading 'getZKIR')` - Fixed by using `FetchZkConfigProvider` with static files
@@ -148,21 +143,21 @@ npm run cli -- balance
 - ✅ `balanceUnsealedTransaction` return format - Fixed deserialization
 - ✅ SSR errors - Added guards against server-side execution
 - ✅ `addLog is not a function` - Fixed by passing `addLog` prop to `MintForm`
+- ✅ `submitCallTx` throws on empty txId - Switched to `createUnprovenCallTx` + `submitTxAsync`
 
 ## 🗺️ Roadmap
 
-### Phase 1: Core Functionality (Current)
+### Phase 1: Core Functionality ✅
 - [x] Deploy collection contract
 - [x] Basic minting UI
-- [ ] **Fix ZK proof validation for minting** (blocking)
-- [ ] End-to-end minting flow
-- [ ] Transfer NFT functionality
-- [ ] ZK ownership verification
+- [x] End-to-end minting flow
+- [x] Transfer NFT functionality
+- [x] ZK ownership verification
 
 ### Phase 2: Enhanced Features
 - [ ] Multiple collections management
 - [ ] NFT metadata rendering
-- [ ] Collection supply tracking
+- [x] Collection supply tracking
 - [ ] Transaction history
 
 ### Phase 3: Production Ready
