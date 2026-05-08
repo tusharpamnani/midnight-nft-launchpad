@@ -7,14 +7,14 @@ const contractSourcePath = path.resolve(
   __dirname,
   '..',
   'contracts',
-  'contract.compact',
+  'collection.compact',
 );
 const generatedContractPath = path.resolve(
   __dirname,
   '..',
   'contracts',
   'managed',
-  'contract',
+  'collection',
   'contract',
   'index.js',
 );
@@ -22,7 +22,7 @@ const generatedContractPath = path.resolve(
 export function ensureCompiledArtifacts() {
   if (!fs.existsSync(contractSourcePath)) {
     throw new Error(
-      'Missing contracts/contract.compact. Restore the contract source before compiling.',
+      'Missing contracts/collection.compact. Restore the contract source before compiling.',
     );
   }
 

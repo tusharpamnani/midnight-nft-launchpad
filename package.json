@@ -6,7 +6,7 @@
     "ui"
   ],
   "scripts": {
-    "compile": "compact compile contracts/contract.compact contracts/managed/contract && compact compile contracts/collection.compact contracts/managed/collection",
+    "compile": "compact compile contracts/collection.compact contracts/managed/collection",
     "build": "tsc",
     "deploy": "tsx src/deploy.ts",
     "start-proof-server": "docker run -p 6300:6300 midnightntwrk/proof-server:8.0.3 -- midnight-proof-server -v",

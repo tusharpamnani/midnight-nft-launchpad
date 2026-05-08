@@ -22,11 +22,7 @@ import {
   UnshieldedWallet,
 } from '@midnight-ntwrk/wallet-sdk-unshielded-wallet';
 
-import { ensureCompiledArtifacts } from './check-artifacts.js';
-
-// Required for GraphQL subscriptions in Node.
-// @ts-expect-error The SDK expects WebSocket on the global scope.
-globalThis.WebSocket = WebSocket;
+globalThis.WebSocket = WebSocket as unknown as typeof globalThis.WebSocket;
 
 setNetworkId('preprod');
 
@@ -38,48 +34,27 @@ export const CONFIG = {
 } as const;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Define paths for both contracts
-export const BASE_CONTRACT_PATH = path.resolve(__dirname, '..', 'contracts', 'managed', 'contract');
 export const COLLECTION_CONTRACT_PATH = path.resolve(__dirname, '..', 'contracts', 'managed', 'collection');
 
-// Default path (Legacy/Base)
-export const zkConfigPath = BASE_CONTRACT_PATH;
-
-/**
- * Loads a contract module and constructor dynamically
- */
-export async function getContractModule(contractName: 'contract' | 'collection' = 'collection'): Promise<any> {
-  const basePath = contractName === 'collection' ? COLLECTION_CONTRACT_PATH : BASE_CONTRACT_PATH;
-  const modulePath = pathToFileURL(path.join(basePath, 'contract', 'index.js')).href;
+export async function getContractModule(): Promise<any> {
+  const modulePath = pathToFileURL(path.join(COLLECTION_CONTRACT_PATH, 'contract', 'index.js')).href;
   return import(modulePath);
 }
 
-/**
- * Creates a CompiledContract instance for either the base registry or a specific collection
- */
-export async function getCompiledNFTContract(
-  contractName: 'contract' | 'collection',
-  walletAddressBytes: Uint8Array
-) {
-  const module = await getContractModule(contractName);
-  const zkPath = contractName === 'collection' ? COLLECTION_CONTRACT_PATH : BASE_CONTRACT_PATH;
-
+export async function getCompiledNFTContract() {
+  const module = await getContractModule();
   return CompiledContract.make(
-    contractName,
+    'collection',
     module.Contract
   ).pipe(
-    CompiledContract.withWitnesses({
-      callerAddress: (context: any) => [context.privateState as never, walletAddressBytes]
-    }),
-    CompiledContract.withCompiledFileAssets(zkPath),
+    CompiledContract.withWitnesses({}),
+    CompiledContract.withCompiledFileAssets(COLLECTION_CONTRACT_PATH),
   ) as any;
 }
 
-// Exporting a promise that resolves to the Base contract module for compatibility
-export const BaseContractModulePromise = getContractModule('contract');
+export const ContractModulePromise = getContractModule();
 
 export function deriveKeys(seed: string) {
-
   const hdWallet = HDWallet.fromSeed(Buffer.from(seed, 'hex'));
   if (hdWallet.type !== 'seedOk') throw new Error('Invalid seed');
 
@@ -174,13 +149,13 @@ export async function createProviders(
       walletCtx.wallet.submitTransaction(tx),
   };
 
-  const finalZkPath = customZkPath || zkConfigPath;
+  const finalZkPath = customZkPath || COLLECTION_CONTRACT_PATH;
   const zkConfigProvider = new NodeZkConfigProvider(finalZkPath);
   const accountId = walletCtx.unshieldedKeystore.getBech32Address().toString();
 
   return {
     privateStateProvider: levelPrivateStateProvider({
-      privateStateStoreName: 'nft-mint-state',
+      privateStateStoreName: 'nft-collection-state',
       accountId,
       privateStoragePasswordProvider: () => privateStatePassword,
     }),
@@ -192,5 +167,23 @@ export async function createProviders(
     proofProvider: httpClientProofProvider(CONFIG.proofServer, zkConfigProvider),
     walletProvider,
     midnightProvider: walletProvider,
+  };
+}
+
+export async function getWalletCoinPublicKeyBytes(walletCtx: Awaited<ReturnType<typeof createWallet>>): Promise<Uint8Array> {
+  const state = await walletCtx.wallet.waitForSyncedState();
+  const coinPublicKeyHex = state.shielded.coinPublicKey.toHexString();
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    bytes[i] = parseInt(coinPublicKeyHex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+export function makeEitherLeft(bytes: Uint8Array): { is_left: boolean; left: { bytes: Uint8Array }; right: { bytes: Uint8Array } } {
+  return {
+    is_left: true,
+    left: { bytes },
+    right: { bytes: new Uint8Array(32) },
   };
 }

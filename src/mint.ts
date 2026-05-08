@@ -1,16 +1,13 @@
-import crypto from 'node:crypto';
 import { findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
-import { 
-  createWallet, 
-  createProviders, 
-  getCompiledNFTContract, 
-  getContractModule 
+import {
+  createWallet,
+  createProviders,
+  getCompiledNFTContract,
+  getWalletCoinPublicKeyBytes,
+  makeEitherLeft,
 } from './utils.js';
 
-import { addOwnedToken } from './state.js';
-import { toHex } from '@midnight-ntwrk/midnight-js-utils';
-
-export async function mint(seed: string, contractAddress: string, metadata: string) {
+export async function mint(seed: string, contractAddress: string, tokenURI: string) {
   console.log('Connecting and syncing wallet...');
   const walletCtx = await createWallet(seed);
   await walletCtx.wallet.waitForSyncedState();
@@ -18,35 +15,31 @@ export async function mint(seed: string, contractAddress: string, metadata: stri
   console.log('Setting up providers...');
   const providers = await createProviders(walletCtx);
 
-  const walletAddressString = walletCtx.unshieldedKeystore.getBech32Address().toString();
-  const callerAddressBytes = crypto.createHash('sha256').update(walletAddressString).digest();
-
   const contract = await findDeployedContract(providers, {
     contractAddress,
-    compiledContract: await getCompiledNFTContract('contract', callerAddressBytes),
+    compiledContract: await getCompiledNFTContract(),
   });
 
-  const metadataHashBytes = crypto.createHash('sha256').update(metadata).digest();
+  const coinPublicKeyBytes = await getWalletCoinPublicKeyBytes(walletCtx);
+  const toAddress = makeEitherLeft(coinPublicKeyBytes);
 
-  console.log(`Minting NFT with metadata: "${metadata}"...`);
-  console.log(`Caller Address Hash: ${toHex(callerAddressBytes)}`);
-  
-  // Read current token ID before mint
   const state = await providers.publicDataProvider.queryContractState(contractAddress);
-  const contractModule = await getContractModule('contract');
-  const ledgerState = contractModule.ledger(state!.data);
+  if (!state || !state.data) {
+    throw new Error(`Cannot read contract state at ${contractAddress}. Verify the address and that the indexer is synced.`);
+  }
+  const contractModule = await import('../contracts/managed/collection/contract/index.js');
+  const ledgerState = contractModule.ledger(state.data);
 
-  const tokenIdToMint = ledgerState.nextTokenId.toString();
+  const tokenId = ledgerState.currentSupply + 1n;
 
-  console.log('Validating proof and submitting transaction (this may take 20-30 seconds)...');
-  const tx = await contract.callTx.mint(metadataHashBytes);
+  console.log(`Minting NFT #${tokenId} with URI: ${tokenURI}...`);
+
+  const tx = await contract.callTx.mint(toAddress, tokenId, tokenURI);
 
   console.log(`✅ Minted successfully!`);
   console.log(`Transaction: ${tx.public.txId}`);
-  console.log(`Token ID: ${tokenIdToMint}`);
-
-  addOwnedToken(tokenIdToMint, toHex(metadataHashBytes), metadata, tx.public.txId);
-  console.log(`Saved token #${tokenIdToMint} to local state.`);
+  console.log(`Token ID: ${tokenId}`);
 
   await walletCtx.wallet.stop();
+  return { tokenId: tokenId.toString(), txId: tx.public.txId };
 }

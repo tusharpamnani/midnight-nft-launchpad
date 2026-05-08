@@ -1,14 +1,12 @@
 import * as fs from 'node:fs';
-import crypto from 'node:crypto';
-
 import { deployContract } from '@midnight-ntwrk/midnight-js-contracts';
-import { 
-  createWallet, 
-  createProviders, 
-  getCompiledNFTContract 
+import {
+  createWallet,
+  createProviders,
+  getCompiledNFTContract,
 } from './utils.js';
 
-export async function deploy(seed: string) {
+export async function deploy(seed: string, name: string, symbol: string, maxSupply: number) {
   console.log('Connecting and syncing wallet...');
   const walletCtx = await createWallet(seed);
   await walletCtx.wallet.waitForSyncedState();
@@ -16,22 +14,21 @@ export async function deploy(seed: string) {
   console.log('Setting up providers...');
   const providers = await createProviders(walletCtx);
 
-  const walletAddressString = walletCtx.unshieldedKeystore.getBech32Address().toString();
-  const callerAddressBytes = crypto.createHash('sha256').update(walletAddressString).digest();
-
-  console.log('Deploying registry contract (this may take 30-60 seconds)...');
+  console.log(`Deploying collection "${name}" (${symbol}) with max supply ${maxSupply}...`);
   const deployed = await deployContract(providers, {
-    compiledContract: await getCompiledNFTContract('contract', callerAddressBytes),
-    args: [],
+    compiledContract: await getCompiledNFTContract(),
+    args: [name, symbol, BigInt(maxSupply)],
   });
 
-
   const contractAddress = deployed.deployTxData.public.contractAddress;
-  console.log('✅ Contract deployed successfully!');
+  console.log('✅ Collection deployed successfully!');
   console.log(`Contract Address: ${contractAddress}`);
 
   const deploymentInfo = {
     contractAddress,
+    name,
+    symbol,
+    maxSupply,
     seed,
     network: 'preprod',
     deployedAt: new Date().toISOString(),
@@ -39,6 +36,6 @@ export async function deploy(seed: string) {
 
   fs.writeFileSync('deployment.json', JSON.stringify(deploymentInfo, null, 2));
   console.log('Saved to deployment.json');
-  
+
   await walletCtx.wallet.stop();
 }

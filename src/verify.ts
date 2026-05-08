@@ -1,20 +1,13 @@
-import crypto from 'node:crypto';
 import { findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
-import { 
-  createWallet, 
-  createProviders, 
-  getCompiledNFTContract 
+import {
+  createWallet,
+  createProviders,
+  getCompiledNFTContract,
+  getWalletCoinPublicKeyBytes,
 } from './utils.js';
-import { loadState } from './state.js';
-import { toHex } from '@midnight-ntwrk/midnight-js-utils';
 
 export async function verify(seed: string, contractAddress: string, tokenIdStr: string) {
-  const tokenState = loadState().ownedTokens[tokenIdStr];
-  if (!tokenState) {
-    throw new Error(`Token #${tokenIdStr} is not found in your local state. You need the metadata to prove ownership.`);
-  }
-
-  console.log(`Verifying Ownership of Token #${tokenIdStr}...`);
+  console.log(`Verifying ownership of Token #${tokenIdStr}...`);
   console.log('Connecting and syncing wallet...');
   const walletCtx = await createWallet(seed);
   await walletCtx.wallet.waitForSyncedState();
@@ -22,22 +15,38 @@ export async function verify(seed: string, contractAddress: string, tokenIdStr: 
   console.log('Setting up providers...');
   const providers = await createProviders(walletCtx);
 
-  const walletAddressString = walletCtx.unshieldedKeystore.getBech32Address().toString();
-  const callerAddressBytes = crypto.createHash('sha256').update(walletAddressString).digest();
-
   const contract = await findDeployedContract(providers, {
     contractAddress,
-    compiledContract: await getCompiledNFTContract('contract', callerAddressBytes),
+    compiledContract: await getCompiledNFTContract(),
   });
 
-  const metadataHashBytes = Buffer.from(tokenState.metadataHash, 'hex');
   const tokenId = BigInt(tokenIdStr);
+  const coinPublicKeyBytes = await getWalletCoinPublicKeyBytes(walletCtx);
 
-  console.log('Validating proof and submitting transaction (this may take 20-30 seconds)...');
-  const tx = await contract.callTx.verifyOwnership(tokenId, metadataHashBytes);
+  console.log(`Querying owner of token #${tokenIdStr}...`);
 
-  console.log(`✅ Ownership verified successfully! You own Token #${tokenIdStr}.`);
-  console.log(`Transaction: ${tx.public.txId}`);
+  const tx = await (contract.callTx as any).ownerOf(tokenId);
+  const owner = (tx as any).result || tx;
+
+  const isOwner = owner &&
+    owner.is_left === true &&
+    owner.left &&
+    owner.left.bytes &&
+    owner.left.bytes.length === coinPublicKeyBytes.length &&
+    (owner.left.bytes as Uint8Array).every((b: number, i: number) => b === coinPublicKeyBytes[i]);
+
+  if (isOwner) {
+    console.log(`✅ You own Token #${tokenIdStr}!`);
+  } else {
+    console.log(`❌ You do NOT own Token #${tokenIdStr}.`);
+  }
+
+  const uriTx = await (contract.callTx as any).tokenURI(tokenId);
+  const uri = (uriTx as any).result || uriTx;
+  if (uri) {
+    console.log(`Token URI: ${uri}`);
+  }
 
   await walletCtx.wallet.stop();
+  return { isOwner };
 }
