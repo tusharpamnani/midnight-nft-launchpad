@@ -16,7 +16,7 @@ export default function Dashboard() {
   const router = useRouter();
   const { isConnected, isConnecting, walletStatus, session } = useWallet();
   const { deployment, isDeploying } = useContract();
-  const { collections, userNfts, mint, transfer, verify, isLoading, refreshData, createCollection } = useLaunchpad();
+  const { collections, userNfts, mint, transfer, fetchTokenOwner, loadCollectionNFTs, isLoading, refreshData, createCollection } = useLaunchpad();
   const [selectedContract, setSelectedContract] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
@@ -26,12 +26,36 @@ export default function Dashboard() {
     }
   }, [isConnected, walletStatus, router]);
 
+  useEffect(() => {
+    if (session && selectedContract) {
+      loadCollectionNFTs(session, selectedContract);
+    }
+  }, [session, selectedContract, loadCollectionNFTs]);
+
   if (!isConnected) return null;
+
+  const handleMint = async (tokenURI: string) => {
+    if (session && selectedContract) {
+      return await mint(session, selectedContract, tokenURI);
+    }
+  };
+
+  const handleTransfer = async (nftId: string, recipient: string) => {
+    if (session && selectedContract) {
+      return await transfer(session, selectedContract, nftId, recipient);
+    }
+  };
+
+  const handleVerify = async (nftId: string) => {
+    if (session && selectedContract) {
+      const owner = await fetchTokenOwner(session, selectedContract, nftId);
+      return { success: !!owner };
+    }
+  };
 
   return (
     <>
       <main className="min-h-screen bg-[#080810] text-zinc-100">
-        {/* Nav */}
         <nav className="border-b sticky top-0 z-40" style={{ borderColor: 'rgba(255,255,255,0.04)', background: 'rgba(8,8,16,0.8)', backdropFilter: 'blur(20px)' }}>
           <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
             <span className="text-[13px] font-syne font-bold tracking-[0.15em] text-white uppercase">Midnight</span>
@@ -40,30 +64,26 @@ export default function Dashboard() {
         </nav>
 
         <div className="max-w-7xl mx-auto px-8 py-16 space-y-16">
-          {/* Header */}
           <div>
             <h1 className="text-[48px] font-dm-serif text-white">Dashboard</h1>
-            <p className="text-zinc-500 mt-2">Manage your NFT collections and minted tokens</p>
+            <p className="text-zinc-500 mt-2">Manage your NFT collections on Midnight Network</p>
           </div>
 
-          {/* Contract Status */}
           {deployment && (
             <div className="p-8 border border-white/[0.06]">
-              <h2 className="text-[32px] font-dm-serif text-white mb-4">Contract Status</h2>
+              <h2 className="text-[32px] font-dm-serif text-white mb-4">Latest Collection</h2>
               <div className="flex items-center gap-8 text-[10px] font-mono tracking-[0.2em] text-zinc-600">
-                <a href={`https://explorer.1am.xyz/contract/${deployment.contractAddress}`} target="_blank" rel="noopener noreferrer" className="hover:opacity-80 transition-opacity text-zinc-400">
-                  Contract: {deployment.contractAddress.slice(0, 8)}...{deployment.contractAddress.slice(-6)}
-                  <ArrowUpRight className="inline w-2.5 h-2.5 ml-1" />
-                </a>
+                <span className="text-zinc-400">
+                  {deployment.name || 'Collection'}: {deployment.contractAddress.slice(0, 8)}...{deployment.contractAddress.slice(-6)}
+                </span>
                 <div className="w-px h-3 bg-white/[0.1]" />
-                <span>Block: #{deployment.blockHeight || '—'}</span>
+                <span>Supply: {deployment.maxSupply || '∞'}</span>
                 <div className="w-px h-3 bg-white/[0.1]" />
                 <span className="text-emerald-400">Active</span>
               </div>
             </div>
           )}
 
-          {/* Collections */}
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-[32px] font-dm-serif text-white">Collections</h2>
@@ -82,7 +102,6 @@ export default function Dashboard() {
             />
           </div>
 
-          {/* Mint & Manage */}
           <div className="space-y-6">
             <h2 className="text-[32px] font-dm-serif text-white">Mint & Manage</h2>
             {!selectedContract ? (
@@ -97,15 +116,14 @@ export default function Dashboard() {
                 <div className="relative p-8 space-y-6 border border-white/[0.06]">
                   <div className="absolute top-0 left-0 right-0 h-px bg-[#0000FE]" />
                   <h3 className="text-lg font-syne font-bold text-white">Mint NFT</h3>
-                  <MintForm onMint={(metadata) => mint(session, selectedContract, metadata)} isLoading={isLoading} addLog={() => { }} />
+                  <MintForm onMint={(tokenURI) => mint(session, selectedContract, tokenURI)} isLoading={isLoading} addLog={() => {}} />
                 </div>
                 <div className="relative p-8 space-y-6 border border-white/[0.06]">
                   <div className="absolute top-0 left-0 right-0 h-px bg-[#0000FE]" />
                   <h3 className="text-lg font-syne font-bold text-white">Your NFTs</h3>
                   <NFTList
                     nfts={userNfts.filter(nft => nft.collectionAddress === selectedContract)}
-                    onVerify={(tokenId) => verify(session, tokenId)}
-                    onTransfer={(tokenId, recipient) => transfer(session, tokenId, recipient)}
+                    onTransfer={(tokenId, recipient) => transfer(session, selectedContract, tokenId, recipient)}
                   />
                 </div>
               </div>
@@ -114,7 +132,6 @@ export default function Dashboard() {
         </div>
       </main>
 
-      {/* Create Collection Modal */}
       <CreateCollectionModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}

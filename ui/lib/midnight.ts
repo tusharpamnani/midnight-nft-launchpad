@@ -164,30 +164,57 @@ export async function createConnectedSession(api: any): Promise<ConnectedSession
     getEncryptionPublicKey: () => shieldedAddress.shieldedEncryptionPublicKey,
   };
 
-   const midnightProvider: MidnightProvider = {
-    submitTx: async (tx: any) => {
-      try {
-        console.log('[midnightProvider] Transaction keys:', Object.keys(tx));
-        const txHex = toHex(tx.serialize());
-        console.log('[midnightProvider] Submitting tx, hex length:', txHex.length);
-        
-        // Use the wallet's submitTransaction directly like 1AM template
-        const result = await api.submitTransaction(txHex);
-        console.log('[midnightProvider] Submit result:', result);
-        
-        // Extract txId from result, or try to get it from the transaction object itself
-        // In some versions of the SDK, tx.id is a Uint8Array hash
-        const txIdFromObject = tx.id ? toHex(tx.id) : (tx.hash ? toHex(tx.hash) : '');
-        const txId = (typeof result === 'string' ? result : result?.transactionId || result?.id || txIdFromObject) || '';
-        
-        console.log('[midnightProvider] Final txId:', txId);
-        return txId;
-      } catch (e: any) {
-        console.error('[midnightProvider] Submission error:', e);
-        throw e;
-      }
-    },
-  };
+    const midnightProvider: MidnightProvider = {
+     submitTx: async (tx: any) => {
+       try {
+         // Try to extract tx hash from the transaction object BEFORE serialization
+         // Transaction.id may be a Uint8Array getter, or tx.hash() a method
+         let txHashBytes: Uint8Array | null = null;
+         try {
+           if (typeof tx.id === 'function') {
+             txHashBytes = tx.id();
+           } else if (tx.id instanceof Uint8Array) {
+             txHashBytes = tx.id;
+           } else if (typeof tx.hash === 'function') {
+             txHashBytes = tx.hash();
+           } else if (tx.hash instanceof Uint8Array) {
+             txHashBytes = tx.hash;
+           }
+         } catch (_) { /* ignore */ }
+         
+         console.log('[midnightProvider] Transaction keys:', Object.keys(tx));
+         const txHex = toHex(tx.serialize());
+         console.log('[midnightProvider] Submitting tx, hex length:', txHex.length);
+         
+         // Use the wallet's submitTransaction directly like 1AM template
+         const result = await api.submitTransaction(txHex);
+         console.log('[midnightProvider] Submit result:', result);
+         
+         // Build txId: prefer wallet return value, then tx object hash, then compute from serialized bytes
+         const txIdFromObject = txHashBytes ? toHex(txHashBytes) : '';
+         
+         let txId: string;
+         if (typeof result === 'string') {
+           txId = result;
+         } else if (result?.transactionId) {
+           txId = result.transactionId;
+         } else if (result?.id) {
+           txId = result.id;
+         } else if (txIdFromObject) {
+           txId = txIdFromObject;
+         } else {
+           // Fallback: use first 32 hex chars of serialized tx as pseudo-txId
+           txId = txHex.slice(0, 64);
+         }
+         
+         console.log('[midnightProvider] Final txId:', txId);
+         return txId;
+       } catch (e: any) {
+         console.error('[midnightProvider] Submission error:', e);
+         throw e;
+       }
+     },
+   };
 
   // Public data provider for querying on-chain state (required by createUnprovenCallTx)
   // Uses the indexer public data provider from the Midnight indexer

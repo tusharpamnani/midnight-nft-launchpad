@@ -1,34 +1,38 @@
 'use client';
 
 import { useState } from 'react';
-import { Send, FileText } from 'lucide-react';
+import { Send } from 'lucide-react';
 
 interface MintFormProps {
-  onMint: (metadata: string) => Promise<any>;
+  onMint: (tokenURI: string) => Promise<any>;
   isLoading: boolean;
   addLog: (msg: string) => void;
 }
 
 export default function MintForm({ onMint, isLoading, addLog }: MintFormProps) {
   const [name, setName] = useState('Midnight Artifact');
-  const [description, setDescription] = useState('Minted via UI with ZK-privacy');
+  const [description, setDescription] = useState('Minted on Midnight Network');
   const [imageUrl, setImageUrl] = useState('/nft-sample.png');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      addLog("Starting mint process...");
-      const metadata = JSON.stringify({
+      addLog("Preparing metadata JSON...");
+
+      const metadata = {
         name,
         description,
         image: imageUrl,
-        mintedAt: new Date().toISOString()
-      });
-      addLog(`Metadata validated: ${name}`);
-      addLog("Submitting transaction to Midnight network...");
-      const res = await onMint(metadata);
+      };
+
+      const metadataJson = JSON.stringify(metadata);
+      const metadataBlob = new Blob([metadataJson], { type: 'application/json' });
+      const tokenURI = URL.createObjectURL(metadataBlob);
+
+      addLog(`Submitting mint with URI...`);
+      const res = await onMint(tokenURI);
       if (res.success) {
-        addLog(`✓ Mint successful! ${res.txId || 'Check explorer for transaction'}`);
+        addLog(`✓ Mint successful! Token #${res.tokenId || ''}`);
       } else {
         addLog(`✗ Mint failed: ${res.error}`);
       }
@@ -39,15 +43,12 @@ export default function MintForm({ onMint, isLoading, addLog }: MintFormProps) {
 
   return (
     <div className="relative border border-white/[0.05] bg-white/[0.01] p-8">
-      {/* Corner accents */}
       <div className="absolute top-0 left-0 w-3 h-3 border-t border-l border-violet-500/30" />
       <div className="absolute top-0 right-0 w-3 h-3 border-t border-r border-violet-500/30" />
       <div className="absolute bottom-0 left-0 w-3 h-3 border-b border-l border-violet-500/30" />
       <div className="absolute bottom-0 right-0 w-3 h-3 border-b border-r border-violet-500/30" />
 
       <form onSubmit={handleSubmit} className="space-y-6">
-
-        {/* Name */}
         <div className="space-y-2">
           <label className="text-[9px] tracking-[0.25em] font-mono text-zinc-600 uppercase">Asset Name</label>
           <input
@@ -58,7 +59,6 @@ export default function MintForm({ onMint, isLoading, addLog }: MintFormProps) {
           />
         </div>
 
-        {/* Image URL + preview */}
         <div className="space-y-2">
           <label className="text-[9px] tracking-[0.25em] font-mono text-zinc-600 uppercase">Image URI</label>
           <div className="grid grid-cols-[1fr_56px] gap-3">
@@ -76,11 +76,10 @@ export default function MintForm({ onMint, isLoading, addLog }: MintFormProps) {
           </div>
         </div>
 
-        {/* Description */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-[9px] tracking-[0.25em] font-mono text-zinc-600 uppercase">Description</label>
-            <span className="text-[9px] font-mono text-violet-600/50 uppercase tracking-widest">Private</span>
+            <span className="text-[9px] font-mono text-violet-600/50 uppercase tracking-widest">On-Chain URI</span>
           </div>
           <textarea
             value={description}
@@ -90,7 +89,6 @@ export default function MintForm({ onMint, isLoading, addLog }: MintFormProps) {
           />
         </div>
 
-        {/* Submit */}
         <button
           type="submit"
           disabled={isLoading}
@@ -104,7 +102,7 @@ export default function MintForm({ onMint, isLoading, addLog }: MintFormProps) {
           ) : (
             <>
               <Send className="w-3.5 h-3.5" />
-              Mint Private NFT
+              Mint NFT
             </>
           )}
         </button>

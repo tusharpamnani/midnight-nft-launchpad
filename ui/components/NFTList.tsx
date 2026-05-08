@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Tag, ShieldCheck, ArrowUpRight } from 'lucide-react';
+import { Tag, ShieldCheck, ArrowUpRight, ExternalLink } from 'lucide-react';
 import { NFTInfo } from '../types/nft';
 
 interface NFTListProps {
   nfts: NFTInfo[];
-  onVerify: (id: string) => Promise<any>;
+  onVerify?: (id: string) => Promise<any>;
   onTransfer: (id: string, recipient: string) => Promise<any>;
 }
 
@@ -16,6 +16,7 @@ export default function NFTList({ nfts, onVerify, onTransfer }: NFTListProps) {
   const [verifying, setVerifying] = useState<Record<string, boolean>>({});
 
   const handleVerify = async (id: string) => {
+    if (!onVerify) return;
     setVerifying(prev => ({ ...prev, [id]: true }));
     try { await onVerify(id); }
     finally { setVerifying(prev => ({ ...prev, [id]: false })); }
@@ -42,127 +43,96 @@ export default function NFTList({ nfts, onVerify, onTransfer }: NFTListProps) {
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {nfts.map((nft, idx) => {
-        let meta: any = {};
-        try { meta = JSON.parse(nft.metadata); }
-        catch { meta = { name: `NFT #${nft.id}`, description: nft.metadata }; }
+      {nfts.map((nft, idx) => (
+        <div
+          key={nft.id || `nft-${idx}`}
+          className="group relative flex flex-col border border-white/[0.05] bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02] transition-all duration-200"
+        >
+          <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
+          <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
+          <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
+          <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
 
-        return (
-          <div
-            key={nft.id || nft.txId || `nft-${idx}`}
-            className="group relative flex flex-col border border-white/[0.05] bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02] transition-all duration-200"
-          >
-             {/* Corner accents on hover */}
-             <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
-             <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
-             <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
-             <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#0000FE]/0 group-hover:border-[#0000FE]/40 transition-colors" />
-
-            {/* Image */}
-            {meta.image && (
-              <div className="relative h-40 border-b border-white/[0.04] overflow-hidden bg-black/50">
-                <img
-                  src={meta.image}
-                  alt={meta.name}
-                  className="w-full h-full object-cover opacity-70 group-hover:opacity-90 group-hover:scale-[1.02] transition-all duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-transparent to-transparent" />
-                {/* Token ID badge */}
-                <div className="absolute bottom-3 left-3 flex items-center gap-1.5 bg-black/70 border border-white/[0.08] px-2 py-1">
-                  <span className="text-[9px] font-mono text-zinc-500 tracking-widest">#{nft.id}</span>
-                </div>
+          <div className="p-5 flex-1 flex flex-col space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold font-mono text-white truncate">Token #{nft.id}</h4>
               </div>
-            )}
-
-            <div className="p-5 flex-1 flex flex-col space-y-4">
-              {/* Header */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h4 className="text-sm font-bold font-mono text-white truncate">{meta.name || `NFT #${nft.id}`}</h4>
-                  {!meta.image && (
-                    <span className="text-[9px] font-mono text-zinc-700">#{nft.id}</span>
-                  )}
-                </div>
+              {onVerify && (
                 <button
                   onClick={() => handleVerify(nft.id)}
                   disabled={verifying[nft.id]}
-                  title="Verify ZK Proof"
+                  title="Query Owner"
                   className="w-7 h-7 border border-white/[0.05] flex items-center justify-center text-zinc-700 hover:text-emerald-400 hover:border-emerald-500/20 transition-all shrink-0"
                 >
                   {verifying[nft.id]
                     ? <div className="w-3 h-3 border border-white/20 border-t-white rounded-full animate-spin" />
                     : <ShieldCheck className="w-3.5 h-3.5" />}
                 </button>
-              </div>
-
-              {/* Description */}
-              {meta.description && (
-                <p className="text-[10px] font-mono text-zinc-600 line-clamp-2 leading-relaxed">
-                  {meta.description}
-                </p>
               )}
+            </div>
 
-              {/* Hash */}
+            {nft.tokenURI && (
+              <div className="relative aspect-square w-full overflow-hidden bg-black/30">
+                <img
+                  src={nft.tokenURI}
+                  alt={`Token #${nft.id}`}
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              </div>
+            )}
+
+            {nft.owner && (
               <div className="space-y-1">
-                <span className="text-[8px] tracking-[0.2em] font-mono text-zinc-700 uppercase">Commitment Hash</span>
-                <p className="text-[9px] font-mono text-zinc-700 truncate">{nft.metadata}</p>
+                <span className="text-[8px] tracking-[0.2em] font-mono text-zinc-700 uppercase">Owner</span>
+                <p className="text-[9px] font-mono text-zinc-500 truncate">
+                  {nft.owner.length > 20 ? `${nft.owner.slice(0, 10)}...${nft.owner.slice(-8)}` : nft.owner}
+                </p>
               </div>
+            )}
 
-               {/* Explorer link */}
-               {nft.txId && (
-                 <a
-                   href={`https://preprod.midnightexplorer.com/tx/0x${nft.txId}`}
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   className="flex items-center gap-1.5 text-[9px] font-mono hover:text-white transition-colors uppercase tracking-widest"
-                   style={{ color: 'rgba(0,0,254,0.6)' }}
-                 >
-                   Explorer
-                   <ArrowUpRight className="w-2.5 h-2.5" />
-                 </a>
-               )}
-
-              {/* Transfer */}
-              <div className="pt-2 mt-auto">
-                {selectedNFT === nft.id ? (
-                  <div className="space-y-2">
-                     <input
-                       type="text"
-                       placeholder="mn_addr..."
-                       value={recipient}
-                       onChange={(e) => setRecipient(e.target.value)}
-                       className="w-full bg-black/50 border border-white/[0.06] px-3 py-2 text-[10px] font-mono text-zinc-300 placeholder:text-zinc-800 focus:outline-none focus:border-[#0000FE]/30 transition-all"
-                     />
-                     <div className="flex gap-2">
-                       <button
-                         onClick={() => handleTransfer(nft.id)}
-                         className="flex-1 text-white text-[9px] font-mono tracking-widest uppercase py-2 transition-all hover:opacity-90"
-                         style={{ background: '#0000FE' }}
-                       >
-                        Transfer
-                      </button>
-                      <button
-                        onClick={() => setSelectedNFT(null)}
-                        className="px-3 border border-white/[0.06] text-zinc-500 hover:text-zinc-300 text-[9px] font-mono py-2 transition-all"
-                      >
-                        ✕
-                      </button>
-                    </div>
+            <div className="pt-2 mt-auto">
+              {selectedNFT === nft.id ? (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    placeholder="mn_addr..."
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                    className="w-full bg-black/50 border border-white/[0.06] px-3 py-2 text-[10px] font-mono text-zinc-300 placeholder:text-zinc-800 focus:outline-none focus:border-[#0000FE]/30 transition-all"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleTransfer(nft.id)}
+                      className="flex-1 text-white text-[9px] font-mono tracking-widest uppercase py-2 transition-all hover:opacity-90"
+                      style={{ background: '#0000FE' }}
+                    >
+                      Transfer
+                    </button>
+                    <button
+                      onClick={() => setSelectedNFT(null)}
+                      className="px-3 border border-white/[0.06] text-zinc-500 hover:text-zinc-300 text-[9px] font-mono py-2 transition-all"
+                    >
+                      ✕
+                    </button>
                   </div>
-                ) : (
-                  <button
-                    onClick={() => setSelectedNFT(nft.id)}
-                    className="w-full flex items-center justify-center gap-2 border border-white/[0.05] hover:border-white/10 text-zinc-600 hover:text-zinc-300 text-[9px] font-mono tracking-widest uppercase py-2 transition-all"
-                  >
-                    <ArrowUpRight className="w-3 h-3" />
-                    Transfer
-                  </button>
-                )}
-              </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setSelectedNFT(nft.id)}
+                  className="w-full flex items-center justify-center gap-2 border border-white/[0.05] hover:border-white/10 text-zinc-600 hover:text-zinc-300 text-[9px] font-mono tracking-widest uppercase py-2 transition-all"
+                >
+                  <ArrowUpRight className="w-3 h-3" />
+                  Transfer
+                </button>
+              )}
             </div>
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }

@@ -5,14 +5,11 @@ export interface NFTMetadata {
   attributes?: Array<{ trait_type: string; value: string }>;
 }
 
-export interface OwnedNFT {
-  id: string;
-  metadata: NFTMetadata;
-  collectionAddress?: string;
-}
-
 export interface DeploymentInfo {
   contractAddress: string;
+  name: string;
+  symbol: string;
+  maxSupply: number;
   network: string;
   deployedAt: string;
   blockHeight?: number;
@@ -31,14 +28,15 @@ export interface CollectionInfo {
   address: string;
   name: string;
   description: string;
+  symbol: string;
   maxSupply: number;
   currentSupply: number;
+  contractOwner?: string;
 }
 
 export interface NFTInfo {
   id: string;
-  metadata: string;
-  metadataHash?: string;
-  txId?: string;
+  tokenURI: string;
+  owner?: string;
   collectionAddress?: string;
 }

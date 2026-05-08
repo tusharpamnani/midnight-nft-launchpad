@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 
     for (const type of contractTypes) {
       try {
-        const contractsDir = path.join(process.cwd(), 'public', 'contracts', type);
+        const contractsDir = path.join(process.cwd(), 'public', 'contract', type);
         const zkirPath = path.join(contractsDir, 'zkir', `${actualCircuitId}.zkir`);
         const verifierPath = path.join(contractsDir, 'keys', `${actualCircuitId}.verifier`);
 

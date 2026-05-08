@@ -141,7 +141,7 @@ export default function Home() {
           {/* Hero Headline: DM Serif Display + italic outline */}
           <div className="text-center space-y-4 max-w-5xl relative">
             <h1 className="text-[80px] md:text-[100px] font-dm-serif font-normal tracking-[-0.02em] text-white leading-[0.9]">
-              Private
+              Open
             </h1>
             <h1 className="text-[80px] md:text-[100px] font-dm-serif italic font-normal tracking-[-0.02em] leading-[0.9]" style={{ WebkitTextStroke: '1px rgba(0,0,254,0.5)', color: 'transparent' }}>
               NFT Launchpad
@@ -150,9 +150,9 @@ export default function Home() {
             {/* Stat strip with hairline dividers */}
             <div className="flex flex-wrap items-center justify-center gap-8 pt-8">
               {[
-                { value: '4th', label: 'Gen Blockchain' },
-                { value: 'ZK', label: 'Shielded by Default' },
-                { value: '0', label: 'Data Leaked' }
+                { value: 'OZ', label: 'ERC-721 Standard' },
+                { value: 'Public', label: 'Ledger Ownership' },
+                { value: 'URI', label: 'On-Chain Metadata' }
               ].map(({ value, label }, i) => (
                 <div key={label} className="flex items-center gap-8">
                   {i > 0 && <div className="w-px h-12" style={{ background: 'rgba(255,255,255,0.08)' }} />}
@@ -167,7 +167,7 @@ export default function Home() {
 
           {/* Subtitle */}
           <p className="text-sm text-zinc-500 max-w-xl mx-auto leading-relaxed text-center mt-10">
-            Mint, manage, and trade NFTs with programmable privacy.
+            Mint, manage, and trade NFTs with OpenZeppelin's NonFungibleToken standard.
             <br />Built on Midnight — the fourth-generation blockchain.
           </p>
 
@@ -218,19 +218,19 @@ export default function Home() {
             <div className="grid grid-cols-1 md:grid-cols-3">
               {[
                 {
-                  title: 'ZK-Shielded Minting',
-                  desc: 'Your NFT ownership and metadata remain private. Only you control what to disclose and when.',
-                  stat: '100%'
+                  title: 'OZ NonFungibleToken',
+                  desc: 'Built on OpenZeppelin\'s standard Compact module. ERC-721 compatible with public ownership.',
+                  stat: 'ERC-721'
                 },
                 {
-                  title: 'On-Chain Proofs',
-                  desc: 'Verify ownership without revealing identity. Zero-knowledge proofs protect your privacy.',
-                  stat: '256 bytes'
+                  title: 'Public Ledger State',
+                  desc: 'Token ownership and metadata URIs are stored in public ledger state. Query directly via indexer.',
+                  stat: 'Uint<128>'
                 },
                 {
-                  title: 'Programmable Privacy',
-                  desc: 'Set supply caps and rules directly in ZK circuits. Immutable on-chain logic.',
-                  stat: '0 leaks'
+                  title: 'Supply Cap',
+                  desc: 'Circuit-enforced max supply with ZK proof verification on every mint operation.',
+                  stat: 'Uint<128>'
                 }
               ].map(({ title, desc, stat }, i) => (
                 <div key={title} className="relative p-8 group" style={{ borderRight: i < 2 ? '1px solid rgba(255,255,255,0.06)' : 'none' }}>
@@ -271,10 +271,10 @@ export default function Home() {
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
                 {[
-                  { num: '01', title: 'Connect', desc: 'Link your Lace wallet or use a recovery seed to authenticate privately.' },
-                  { num: '02', title: 'Deploy', desc: 'Deploy a base contract factory with ZK proof generation.' },
-                  { num: '03', title: 'Create', desc: 'Launch NFT collections with customizable supply caps and metadata.' },
-                  { num: '04', title: 'Mint & Trade', desc: 'Mint NFTs with shielded ownership. Transfer with ZK verification.' }
+                  { num: '01', title: 'Connect', desc: 'Link your 1AM or Lace wallet to authenticate on Midnight.' },
+                  { num: '02', title: 'Deploy', desc: 'Deploy an OZ NonFungibleToken collection with name, symbol, and supply cap.' },
+                  { num: '03', title: 'Create', desc: 'Configure metadata URIs, max supply, and deploy your collection contract.' },
+                  { num: '04', title: 'Mint & Trade', desc: 'Mint NFTs with public ownership. Transfer via OZ transferFrom circuit.' }
                 ].map(({ num, title, desc }) => (
                   <div key={num} className="relative pl-6" style={{ borderLeft: '1px solid rgba(255,255,255,0.06)' }}>
                     {/* Numbered circle */}
@@ -322,13 +322,13 @@ export default function Home() {
               {/* Proof output lines */}
               <div className="p-6 font-martian text-[11px] space-y-3">
                 {[
-                  '> Initializing Compact runtime...',
-                  '> Loading circuit constraints (nft_collection.wasm)...',
-                  '> Generating ZK witness for mint_transaction...',
+                  '> Initializing OZ NonFungibleToken runtime...',
+                  '> Loading circuit constraints (mint, transfer, approve)...',
+                  '> Generating ZK witness for mint circuit...',
                   '> Proving system: Groth16 (Trusted Setup Complete)',
                   '> Proof generated: 0x7f3a...9c2e (256 bytes)',
                   '> Broadcasting to Midnight Preprod Network...',
-                  '> Transaction confirmed in block #1,204,892',
+                  '> Transaction confirmed — token ownership is now public on-ledger',
                 ].map((line, i) => (
                   <div key={i} className="flex gap-3" style={{ opacity: i < 3 ? 1 : i < 5 ? 0.6 : 0.3 }}>
                     <span className="text-[#0000FE] shrink-0 select-none">{'>'}</span>
@@ -343,11 +343,11 @@ export default function Home() {
         {/* ── FOOTER STRIP ── */}
         <footer className="border-t pt-8 flex items-center justify-between" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
           <div className="flex items-center gap-8 text-[9px] font-martian tracking-[0.2em] uppercase" style={{ color: 'rgba(255,255,255,0.25)' }}>
-            <span>Multi-Contract</span>
+            <span>OZ Standard</span>
             <span className="w-px h-3" style={{ background: 'rgba(255,255,255,0.08)' }} />
-            <span>Global Registry</span>
+            <span>Public Ledger</span>
             <span className="w-px h-3" style={{ background: 'rgba(255,255,255,0.08)' }} />
-            <span>ZK Constraints</span>
+            <span>URI Metadata</span>
           </div>
           <span className="text-[9px] tracking-[0.2em] text-zinc-700 font-martian">© 2026 Midnight NFT Launchpad</span>
         </footer>

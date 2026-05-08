@@ -1,12 +1,79 @@
 'use client';
 import { useState, useCallback, useEffect } from 'react';
 import { CollectionInfo, NFTInfo } from '../types/nft';
-import { createUnprovenCallTx, submitCallTx, createUnprovenDeployTx, submitTxAsync } from '@midnight-ntwrk/midnight-js-contracts';
-import { CostModel, sampleSigningKey } from '@midnight-ntwrk/compact-runtime';
-import { getCompiledNFTContract } from '../lib/contracts';
-import { UnshieldedAddress, MidnightBech32m } from '@midnight-ntwrk/wallet-sdk-address-format';
+import { createUnprovenCallTx, submitTxAsync } from '@midnight-ntwrk/midnight-js-contracts';
+import { getCompiledNFTContract, getContractLedger } from '../lib/contracts';
 
+function coinPublicKeyToBytes(api: any): Uint8Array {
+  const pk = api?.getCoinPublicKey?.() || '';
+  const hex = typeof pk === 'string' ? pk : Array.from(pk).map((b: number) => b.toString(16).padStart(2, '0')).join('');
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
 
+function formatOwner(either: any): string {
+  if (!either) return '—';
+  const bytes = either.is_left ? either.left?.bytes : either.right?.bytes;
+  if (!bytes) return '—';
+  return '0x' + Array.from(bytes).map((b: number) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function makeEitherLeft(bytes: Uint8Array) {
+  return {
+    is_left: true,
+    left: { bytes },
+    right: { bytes: new Uint8Array(32) },
+  };
+}
+
+async function waitForDeployment(
+  publicDataProvider: any,
+  contractAddress: string,
+  pollIntervalMs: number = 2000,
+  maxAttempts: number = 30,
+): Promise<any> {
+  for (let i = 0; i < maxAttempts; i++) {
+    const state = await publicDataProvider.queryContractState(contractAddress);
+    if (state && state.data) return state;
+    await new Promise(r => setTimeout(r, pollIntervalMs));
+  }
+  throw new Error(`Contract state not available after ${maxAttempts * pollIntervalMs}ms at ${contractAddress}`);
+}
+
+async function waitForIndexer(
+  publicDataProvider: any,
+  contractAddress: string,
+  pollIntervalMs: number = 2000,
+  maxAttempts: number = 30,
+): Promise<void> {
+  for (let i = 0; i < maxAttempts; i++) {
+    const state = await publicDataProvider.queryContractState(contractAddress);
+    if (state && state.data) return;
+    await new Promise(r => setTimeout(r, pollIntervalMs));
+  }
+}
+
+async function waitForStateChange(
+  publicDataProvider: any,
+  contractAddress: string,
+  previousSupply: bigint,
+  pollIntervalMs: number = 2000,
+  maxAttempts: number = 30,
+): Promise<void> {
+  const ledger = await getContractLedger();
+  for (let i = 0; i < maxAttempts; i++) {
+    const state = await publicDataProvider.queryContractState(contractAddress);
+    if (state && state.data) {
+      const ls = ledger(state.data);
+      if (ls.currentSupply > previousSupply) return;
+    }
+    await new Promise(r => setTimeout(r, pollIntervalMs));
+  }
+  throw new Error(`State did not change after ${maxAttempts * pollIntervalMs}ms at ${contractAddress}`);
+}
 
 export function useLaunchpad() {
   const [collections, setCollections] = useState<CollectionInfo[]>([]);
@@ -15,21 +82,10 @@ export function useLaunchpad() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [colRes, nftRes] = await Promise.all([
-        fetch('/api/midnight?action=collections'),
-        fetch('/api/midnight?action=owned-nfts')
-      ]);
-
+      const colRes = await fetch('/api/midnight?action=collections');
       if (colRes.ok) {
         const data = await colRes.json();
-        // API returns array directly
         setCollections(Array.isArray(data) ? data : data.collections || []);
-      }
-
-      if (nftRes.ok) {
-        const data = await nftRes.json();
-        // API returns array directly
-        setUserNfts(Array.isArray(data) ? data : data.nfts || []);
       }
     } catch (e) {
       console.error('Error fetching data:', e);
@@ -43,23 +99,12 @@ export function useLaunchpad() {
   const createCollection = useCallback(async (session: any, name: string, description: string, maxSupply: number) => {
     setIsLoading(true);
     try {
-      if (!session) {
-        return { success: false, error: 'No wallet session' };
-      }
+      if (!session) return { success: false, error: 'No wallet session' };
 
-      const networkId = session.config.networkId;
-      const callerAddressBytes = MidnightBech32m.parse(session.unshieldedAddress)
-        .decode(UnshieldedAddress, networkId).data;
+      const compiledContract = await getCompiledNFTContract();
 
-      // Use the utility to get the properly wrapped compiled contract
-      const compiledContract = await getCompiledNFTContract('collection', callerAddressBytes);
-
-      // Convert arguments to proper types for the contract
-      const nameBytes = new Uint8Array(32);
-      nameBytes.set(new TextEncoder().encode(name).slice(0, 32));
-      const descBytes = new Uint8Array(64);
-      descBytes.set(new TextEncoder().encode(description).slice(0, 64));
-      const maxSupplyBigInt = BigInt(maxSupply);
+      const { createUnprovenDeployTx } = await import('@midnight-ntwrk/midnight-js-contracts');
+      const { sampleSigningKey } = await import('@midnight-ntwrk/compact-runtime');
 
       const deployTxData = await createUnprovenDeployTx(
         {
@@ -68,37 +113,30 @@ export function useLaunchpad() {
         },
         {
           compiledContract,
-          args: [nameBytes, descBytes, maxSupplyBigInt],
+          args: [name, description, BigInt(maxSupply)],
           signingKey: sampleSigningKey(),
         },
       );
 
-      console.log('[createCollection] Using submitTxAsync with full providers...');
+      const txId = await submitTxAsync(session.providers, {
+        unprovenTx: deployTxData.private.unprovenTx,
+      });
 
-      const txId = await submitTxAsync(
-        session.providers,
-        {
-          unprovenTx: deployTxData.private.unprovenTx,
-        },
-      );
+      await waitForDeployment(session.providers.publicDataProvider, deployTxData.public.contractAddress);
 
-      // Save signing key
       await session.providers.privateStateProvider.setContractAddress(deployTxData.public.contractAddress);
       await session.providers.privateStateProvider.setSigningKey(
         deployTxData.public.contractAddress,
         deployTxData.private.signingKey,
       );
 
-      // Register in base contract via server API
       await fetch('/api/midnight', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'add-collection',
           address: deployTxData.public.contractAddress,
-          name,
-          description,
-          maxSupply,
+          name, description, maxSupply,
         })
       });
 
@@ -112,139 +150,155 @@ export function useLaunchpad() {
     }
   }, [fetchData]);
 
-  const mint = useCallback(async (session: any, collectionAddress: string, metadata: string) => {
+  const mint = useCallback(async (session: any, collectionAddress: string, tokenURI: string, tokenId?: bigint) => {
     setIsLoading(true);
     try {
-      if (!session?.api) {
-        return { success: false, error: 'No wallet session' };
+      if (!session?.api) return { success: false, error: 'No wallet session' };
+
+      const compiledContract = await getCompiledNFTContract();
+      const pkBytes = coinPublicKeyToBytes(session.providers.walletProvider);
+      const toAddress = makeEitherLeft(pkBytes);
+
+      const queryState = await session.providers.publicDataProvider.queryContractState(collectionAddress);
+      if (!queryState || !queryState.data) {
+        throw new Error(`Cannot read contract state at ${collectionAddress}. The indexer may not have indexed this contract yet, or the address is incorrect. Try again in a few seconds.`);
       }
+      const ledger = await getContractLedger();
+      const ledgerState = ledger(queryState.data);
+      const previousSupply = ledgerState.currentSupply;
+      const nextTokenId = tokenId ?? (previousSupply + 1n);
 
-      const networkId = session.config.networkId;
-      const callerAddressBytes = MidnightBech32m.parse(session.unshieldedAddress)
-        .decode(UnshieldedAddress, networkId).data;
-
-      const compiledContract = await getCompiledNFTContract('collection', callerAddressBytes);
-      
-      const metadataBytes = new Uint8Array(32);
-      metadataBytes.set(new TextEncoder().encode(metadata).slice(0, 32));
-      
-      console.log('[mint] Creating unproven call tx...');
-      
       const callTxData = await createUnprovenCallTx(session.providers, {
         compiledContract,
         contractAddress: collectionAddress,
         circuitId: 'mint',
-        args: [metadataBytes],
+        args: [toAddress, nextTokenId, tokenURI],
       });
-      
-      console.log('[mint] Submitting via submitTxAsync...');
-      
+
       const txId = await submitTxAsync(session.providers, {
         unprovenTx: callTxData.private.unprovenTx,
         circuitId: 'mint',
       });
-      
-      console.log('[mint] Tx submitted, txId:', txId);
-      
-      const txHash = txId || 'Transaction submitted';
-      
-      // Save NFT to local state
-      try {
-        const res = await fetch('/api/midnight', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'add-nft',
-            tokenId: Date.now().toString(),
-            metadata,
-            txId: txHash,
-            collectionAddress,
-          })
-        });
-        if (!res.ok) {
-          console.error('[mint] Failed to save NFT to state:', await res.text());
-        }
-      } catch (e) {
-        console.error('[mint] Failed to save NFT to state:', e);
-      }
-      
+
+      await waitForStateChange(session.providers.publicDataProvider, collectionAddress, previousSupply);
+
+      const newNft: NFTInfo = {
+        id: nextTokenId.toString(),
+        tokenURI,
+        owner: formatOwner(toAddress),
+        collectionAddress,
+      };
+      setUserNfts(prev => [...prev.filter(n => n.id !== newNft.id || n.collectionAddress !== collectionAddress), newNft]);
+
       await fetchData();
       setIsLoading(false);
-      return { success: true, txId: txHash };
+      return { success: true, txId, tokenId: nextTokenId.toString() };
     } catch (e: any) {
       console.error('[mint] Error:', e);
       setIsLoading(false);
-      if (e.message?.includes('check') || e.message?.includes('proof')) {
-        return { success: false, error: 'ZK proof validation failed. Try deploying a new collection.' };
-      }
       return { success: false, error: e.message };
     }
   }, [fetchData]);
 
-  const transfer = useCallback(async (session: any, tokenId: string, recipient: string) => {
+  const transfer = useCallback(async (session: any, collectionAddress: string, tokenId: string, recipient: string) => {
     setIsLoading(true);
     try {
-      const nft = userNfts.find(n => n.id === tokenId);
-      if (!nft?.collectionAddress) {
-        throw new Error('Cannot find collection for this token');
-      }
+      const compiledContract = await getCompiledNFTContract();
+      const pkBytes = coinPublicKeyToBytes(session.providers.walletProvider);
+      const fromAddress = makeEitherLeft(pkBytes);
 
-      const networkId = session.config.networkId;
-      const callerAddressBytes = MidnightBech32m.parse(session.unshieldedAddress)
-        .decode(UnshieldedAddress, networkId).data;
-
-      const compiledContract = await getCompiledNFTContract('collection', callerAddressBytes);
-      
       const recipientBytes = new Uint8Array(32);
       try {
-        recipientBytes.set(Buffer.from(recipient.replace('0x', ''), 'hex').slice(0, 32));
-      } catch (e) {}
+        const cleanAddr = recipient.replace('0x', '');
+        const pairs = cleanAddr.match(/.{2}/g);
+        if (pairs) {
+          const buf = new Uint8Array(pairs.map((b: string) => parseInt(b, 16))).slice(0, 32);
+          recipientBytes.set(buf);
+        }
+      } catch (e) {
+        throw new Error('Invalid recipient address format');
+      }
+      const toAddress = makeEitherLeft(recipientBytes);
 
-      const result = await submitCallTx(session.providers, {
+      const callTxData = await createUnprovenCallTx(session.providers, {
         compiledContract,
-        contractAddress: nft.collectionAddress,
-        privateStateId: nft.collectionAddress,
+        contractAddress: collectionAddress,
         circuitId: 'transfer',
-        args: [BigInt(tokenId), recipientBytes, new Uint8Array(32)],
+        args: [fromAddress, toAddress, BigInt(tokenId)],
       });
 
+      const txId = await submitTxAsync(session.providers, {
+        unprovenTx: callTxData.private.unprovenTx,
+        circuitId: 'transfer',
+      });
+
+      await waitForIndexer(session.providers.publicDataProvider, collectionAddress);
       await fetchData();
-      return { success: true, txId: result.public.txHash || result.public.txId };
+      return { success: true, txId };
     } catch (e: any) {
       console.error('Error transferring:', e);
       return { success: false, error: e.message };
     } finally {
       setIsLoading(false);
     }
-  }, [userNfts, fetchData]);
+  }, [fetchData]);
 
-  const verify = useCallback(async (session: any, tokenId: string) => {
+  const fetchTokenOwner = useCallback(async (session: any, collectionAddress: string, tokenId: string) => {
     try {
-      const nft = userNfts.find(n => n.id === tokenId);
-      if (!nft?.collectionAddress) {
-        throw new Error('Cannot find collection for this token');
-      }
-
-      const networkId = session.config.networkId;
-      const callerAddressBytes = MidnightBech32m.parse(session.unshieldedAddress)
-        .decode(UnshieldedAddress, networkId).data;
-
-      const compiledContract = await getCompiledNFTContract('collection', callerAddressBytes);
-      
-      const result = await submitCallTx(session.providers, {
+      const compiledContract = await getCompiledNFTContract();
+      const { findDeployedContract } = await import('@midnight-ntwrk/midnight-js-contracts');
+      const contract = await findDeployedContract(session.providers, {
+        contractAddress: collectionAddress,
         compiledContract,
-        contractAddress: nft.collectionAddress,
-        circuitId: 'verifyOwnership',
-        args: [BigInt(tokenId), new Uint8Array(32)],
       });
 
-
-      return { success: true, result };
+      const owner = await contract.callTx.ownerOf(BigInt(tokenId));
+      return owner;
     } catch (e: any) {
-      console.error('Error verifying:', e);
-      return { success: false, error: e.message };
+      console.error('Error fetching owner:', e);
+      return null;
     }
-  }, [userNfts]);
+  }, []);
+
+  const loadCollectionNFTs = useCallback(async (session: any, collectionAddress: string) => {
+    try {
+      const compiledContract = await getCompiledNFTContract();
+      const { findDeployedContract } = await import('@midnight-ntwrk/midnight-js-contracts');
+      const contract = await findDeployedContract(session.providers, {
+        contractAddress: collectionAddress,
+        compiledContract,
+      });
+
+      const queryState = await session.providers.publicDataProvider.queryContractState(collectionAddress);
+      if (!queryState || !queryState.data) {
+        setUserNfts([]);
+        return;
+      }
+      const ledger = await getContractLedger();
+      const ledgerState = ledger(queryState.data);
+      const supply = Number(ledgerState.currentSupply);
+
+      const tokens: NFTInfo[] = [];
+      for (let i = 1; i <= supply; i++) {
+        try {
+          const uri = await contract.callTx.tokenURI(BigInt(i));
+          const owner = await contract.callTx.ownerOf(BigInt(i));
+          tokens.push({
+            id: String(i),
+            tokenURI: String(uri),
+            owner: formatOwner(owner),
+            collectionAddress,
+          });
+        } catch (e) {
+          console.error(`Error loading token ${i}:`, e);
+        }
+      }
+      setUserNfts(tokens);
+    } catch (e: any) {
+      console.error('Error loading collection NFTs:', e);
+      setUserNfts([]);
+    }
+  }, []);
 
   return {
     collections,
@@ -252,7 +306,8 @@ export function useLaunchpad() {
     createCollection,
     mint,
     transfer,
-    verify,
+    fetchTokenOwner,
+    loadCollectionNFTs,
     isLoading,
     refreshData: fetchData,
   };
